@@ -145,7 +145,7 @@ function App() {
         <img className="toy-float toy-alien" src="/assets/alien.png" alt="Alien de Toy Story" />
         <Reveal><div className="section-kicker">⭐ UNA MISIÓN MUY ESPECIAL ⭐</div><h2>¡Estás invitado!</h2><p className="lead">Prepara tu traje espacial y tu sombrero de vaquero…</p></Reveal>
         <Reveal className="ticket-wrap"><article className="ticket">
-          <div className="ticket-top"><span>ANDY'S TOYS</span><span>INVITACIÓN OFICIAL</span></div>
+          <div className="ticket-top"><span>NICO'S TOYS</span><span>INVITACIÓN OFICIAL</span></div>
           <div className="ticket-main"><p className="ticket-small">CELEBRAMOS EL CUMPLEAÑOS DE</p><h3>NICO</h3><div className="age">2 <small>AÑITOS</small></div>
             <div className="details-grid"><div><span>📅 FECHA</span><strong>23 de enero de 2027</strong></div><div><span>🕙 HORA</span><strong>10:00 AM</strong></div></div>
             <a className="location-link" href={MAP_URL} target="_blank" rel="noreferrer"><MapPin size={19}/> Ver ubicación del festejo</a>
