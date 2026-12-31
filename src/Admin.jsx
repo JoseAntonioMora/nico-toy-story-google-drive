@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {LoginForm} from './Family.jsx';
 import {portal} from './client.js';
-import {Download,Plus,RefreshCw,LogOut} from 'lucide-react';
+import {Download,Plus,RefreshCw,LogOut,Pencil,Trash2} from 'lucide-react';
 
 const blank={surname:'',leader:'',adultSeats:1,childSeats:0,password:''};
 function totals(families) {
@@ -30,7 +30,20 @@ export default function Admin() {
   async function load(){try{setData(await portal('adminList'));}catch(err){if(err.status===401)setData(null);else setMessage(err.message);}finally{setChecking(false);}}
   useEffect(()=>{load();},[]);
   async function action(fn){setBusy(true);setMessage('');try{await fn();await load();}catch(err){setMessage(err.message);if(err.status===401)setData(null);}finally{setBusy(false);}}
-  const submit=e=>{e.preventDefault();action(async()=>{await portal('saveFamily',form);setForm({...blank});setMessage('Familia guardada. Comparte el apellido y la contraseña en privado.');});};
+  const submit=e=>{e.preventDefault();action(async()=>{
+    const editing=!!form.id;
+    const saved=await portal('saveFamily',form);
+    setForm({...blank});
+    setMessage(saved.loginChanged?'Familia actualizada. Comparte el nuevo apellido; la familia deberá iniciar sesión nuevamente.':editing?'Familia actualizada correctamente.':'Familia guardada. Comparte el apellido y la contraseña en privado.');
+  });};
+  function removeFamily(f){
+    if(!window.confirm('¿Eliminar a la familia '+f.surname+'? Se eliminarán su acceso, sus lugares y su confirmación. Las fotos se conservarán en el álbum sin su nombre. Esta acción no se puede deshacer.'))return;
+    action(async()=>{
+      await portal('deleteFamily',{id:f.id,confirm:true});
+      setForm(old=>old.id===f.id?{...blank}:old);
+      setMessage('Familia '+f.surname+' eliminada. Sus fotos se conservaron.');
+    });
+  }
   function change(key,value){setForm(old=>({...old,[key]:value}));}
   async function resetAlbum(){
     await action(async()=>{
@@ -57,17 +70,18 @@ export default function Admin() {
     <div className="stats"><div><span>Familias</span><strong>{data.families.length}</strong></div><div><span>Confirmados</span><strong>{t.confirmedAdults+t.confirmedChildren} / {t.adults+t.children}</strong></div><div><span>Adultos confirmados</span><strong>{t.confirmedAdults}</strong></div><div><span>Niños confirmados</span><strong>{t.confirmedChildren}</strong></div><div><span>Familias pendientes</span><strong>{t.pending}</strong></div></div>
     {message&&<p className="notice" role="status">{message}</p>}
     <section className="dashboard-card"><h2>{form.id?'Editar familia':'Agregar familia'}</h2><form className="stack" onSubmit={submit}>
-      <div className="two-cols"><label>Apellido de acceso<input value={form.surname} disabled={!!form.id} required minLength={2} maxLength={80} onChange={e=>change('surname',e.target.value)} placeholder="Pérez López"/></label><label>Nombre del líder<input value={form.leader} required minLength={2} maxLength={100} onChange={e=>change('leader',e.target.value)} placeholder="Nombre completo"/></label></div>
+      <div className="two-cols"><label>Nombre o apellido de la familia<input value={form.surname} required minLength={2} maxLength={80} onChange={e=>change('surname',e.target.value)} placeholder="Pérez López"/></label><label>Nombre del líder<input value={form.leader} required minLength={2} maxLength={100} onChange={e=>change('leader',e.target.value)} placeholder="Nombre completo"/></label></div>
+      {form.id&&<p className="muted">Si cambias el apellido de acceso, comparte el nuevo nombre con la familia. Su contraseña y confirmación se conservan si no las modificas.</p>}
       <div className="two-cols"><label>Lugares adultos<input type="number" min={0} max={50} required value={form.adultSeats} onChange={e=>change('adultSeats',e.target.valueAsNumber)}/></label><label>Lugares niños<input type="number" min={0} max={50} required value={form.childSeats} onChange={e=>change('childSeats',e.target.valueAsNumber)}/></label></div>
       <label>{form.id?'Nueva contraseña (opcional)':'Contraseña familiar'}<input type="password" autoComplete="new-password" minLength={8} maxLength={100} required={!form.id} value={form.password} onChange={e=>change('password',e.target.value)}/></label>
-      <div className="action-row"><button className="primary-btn" disabled={busy}><Plus size={18}/> Guardar familia</button>{form.id&&<button type="button" className="secondary-btn" onClick={()=>setForm({...blank})}>Cancelar edición</button>}</div>
+      <div className="action-row"><button className="primary-btn" disabled={busy}>{form.id?<Pencil size={18}/>:<Plus size={18}/>} {form.id?'Guardar cambios':'Guardar familia'}</button>{form.id&&<button type="button" className="secondary-btn" onClick={()=>setForm({...blank})}>Cancelar edición</button>}</div>
     </form></section>
     <section className="dashboard-card"><div className="admin-section-heading"><h2>Familias invitadas</h2><button className="secondary-btn" onClick={()=>action(load)} disabled={busy}><RefreshCw size={18}/> Actualizar</button></div>
       <div className="action-row"><button className="primary-btn" disabled={busy} onClick={()=>action(async()=>{const fresh=await portal('adminList');await downloadPdf(fresh.families);})}><Download size={18}/> Descargar PDF de confirmados</button></div>
       <div className="two-cols"><label>Buscar familia<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Apellido o líder"/></label><label>Estado<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todos</option><option value="yes">Confirmada</option><option value="pending">Pendiente</option><option value="no">No asistirán</option></select></label></div>
       <div className="family-list">{shown.map(f=><article className="family-item" key={f.id}><div className="account-line"><strong>Familia {f.surname}</strong><span className={'state '+f.rsvp.status}>{stateText[f.rsvp.status]}</span></div><p>Líder: {f.leader}</p><p>Adultos {f.rsvp.adults.length}/{f.adultSeats} · Niños {f.rsvp.children.length}/{f.childSeats} · Fotos {f.photoCount}/20</p>
         {f.rsvp.status==='yes'&&<details><summary>Ver asistentes</summary><ul>{[...f.rsvp.adults.map(n=>'Adulto: '+n),...f.rsvp.children.map(n=>'Niño: '+n)].map((n,i)=><li key={i}>{n}</li>)}</ul></details>}
-        <div className="action-row"><button className="secondary-btn" onClick={()=>{setForm({id:f.id,surname:f.surname,leader:f.leader,adultSeats:f.adultSeats,childSeats:f.childSeats,password:''});window.scrollTo({top:0,behavior:'smooth'});}}>Editar</button>{f.rsvp.status!=='pending'&&<button className="secondary-btn" disabled={busy} onClick={()=>{if(window.confirm('¿Volver esta confirmación a pendiente?'))action(()=>portal('resetRsvp',{id:f.id}));}}>Reiniciar confirmación</button>}</div></article>)}
+        <div className="action-row"><button className="secondary-btn" disabled={busy} onClick={()=>{setForm({id:f.id,surname:f.surname,leader:f.leader,adultSeats:f.adultSeats,childSeats:f.childSeats,password:''});window.scrollTo({top:0,behavior:'smooth'});}}><Pencil size={16}/> Editar</button><button className="family-delete-btn" disabled={busy} onClick={()=>removeFamily(f)}><Trash2 size={16}/> Eliminar</button>{f.rsvp.status!=='pending'&&<button className="secondary-btn" disabled={busy} onClick={()=>{if(window.confirm('¿Volver esta confirmación a pendiente?'))action(()=>portal('resetRsvp',{id:f.id}));}}>Reiniciar confirmación</button>}</div></article>)}
       {!shown.length&&<p className="muted">No hay familias que coincidan.</p>}</div>
     </section>
     <section className="dashboard-card"><h2>Álbum de fotografías</h2><p>Estado: <strong>{data.resetting?'Reinicio en curso':data.revealed?'Revelado':'Oculto'}</strong></p><button className="primary-btn" disabled={busy||data.resetting} onClick={()=>action(()=>portal('reveal',{revealed:!data.revealed}))}>{data.revealed?'Volver a ocultar':'Revelar todas las fotos'}</button>

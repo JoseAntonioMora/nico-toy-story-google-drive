@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '../lib/admin.js';
 import { trashDriveFile } from '../lib/drive.js';
-import { EVENT_ID, fail, same, normalize, familyId, passwordHash, checkPassword, issueToken, setSession, adminVersion, checkOrigin, validText, seats, newPassword, validRsvp } from '../lib/security.js';
+import { saveFamily, deleteFamily } from '../lib/families.js';
+import { EVENT_ID, fail, same, normalize, familyId, checkPassword, issueToken, setSession, adminVersion, checkOrigin, validText, validRsvp } from '../lib/security.js';
 import { eventRef, familiesRef, photosRef, albumLockRef, familySession, adminSession, eitherSession, publicFamily, throttle, errorResponse } from '../lib/portal.js';
 
 export default async function handler(req,res) {
@@ -69,24 +70,12 @@ export default async function handler(req,res) {
       return reply({families:snap.docs.map(d=>publicFamily(d.id,d.data(),e)).sort((a,b)=>a.surname.localeCompare(b.surname,'es')),revealed:!!e.photosRevealed,resetting:!!e.resetting,resetId:e.resetId||null});
     }
     if(body.action==='saveFamily') {
-      const surname=validText(body.surname,'Apellido',2,80),leader=validText(body.leader,'Líder',2,100);
-      const adultSeats=seats(body.adultSeats),childSeats=seats(body.childSeats);
-      if(adultSeats+childSeats<1||adultSeats+childSeats>50) throw fail(400,'Asigna entre 1 y 50 lugares en total.');
-      const id=familyId(surname),ref=families.doc(id);
-      if(body.id && body.id!==id) throw fail(400,'El apellido de acceso no se puede cambiar; usa un apellido único al crear.');
-      const hash=body.password?passwordHash(newPassword(body.password)):null;
-      await db.runTransaction(async tx=>{
-        const snap=await tx.get(ref),f=snap.data();
-        if(body.id && !f) throw fail(404,'Familia no encontrada.');
-        if(!body.id && f) throw fail(409,'Ya existe ese apellido. Usa dos apellidos o un alias único.');
-        if(!f && !hash) throw fail(400,'Asigna una contraseña.');
-        if(f && ((f.rsvp?.adults?.length||0)>adultSeats||(f.rsvp?.children?.length||0)>childSeats)) throw fail(400,'No puedes reducir lugares por debajo de los ya confirmados.');
-        const changes={surname,leader,adultSeats,childSeats,updatedAt:FieldValue.serverTimestamp()};
-        if(hash) Object.assign(changes,{passwordHash:hash,version:randomUUID()});
-        if(!f) Object.assign(changes,{rsvp:{status:'pending',adults:[],children:[]},photoCount:0,albumEpoch:0,createdAt:FieldValue.serverTimestamp()});
-        tx.set(ref,changes,{merge:true});
-      });
-      return reply({ok:true});
+      const saved=await saveFamily(db,body);
+      return reply({ok:true,...saved});
+    }
+    if(body.action==='deleteFamily') {
+      const deleted=await deleteFamily(db,body);
+      return reply({ok:true,...deleted});
     }
     if(body.action==='resetRsvp') {
       if(!/^[a-f0-9]{64}$/.test(body.id||'')) throw fail(400,'Familia inválida.');
