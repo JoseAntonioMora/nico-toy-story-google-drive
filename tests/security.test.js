@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {familyId,passwordHash,checkPassword,issueToken,verifyToken,effectiveCount,validRsvp,seats,same,checkOrigin} from '../lib/security.js';
+process.env.SESSION_SECRET='test-secret-only-local-0123456789-abcdefgh';
+test('family surname is case/accent/whitespace insensitive',()=>assert.equal(familyId('  PÉREZ López '),familyId('perez   lopez')));
+test('passwords are salted and checked',()=>{const a=passwordHash('test-password'),b=passwordHash('test-password');assert.notEqual(a,b);assert.ok(checkPassword('test-password',a));assert.equal(checkPassword('incorrect',a),false);assert.equal(checkPassword('x',undefined),false);});
+test('signed role-specific tokens reject tampering',()=>{const t=issueToken('family','abc','revision').value;assert.equal(verifyToken(t,'family').id,'abc');assert.equal(verifyToken(t,'admin'),null);assert.equal(verifyToken(t+'x','family'),null);assert.equal(verifyToken(t.split('.')[0]+'.bad','family'),null);});
+test('counts reset by album epoch without deleting family',()=>{assert.equal(effectiveCount({photoCount:20,albumEpoch:1},{albumEpoch:2}),0);assert.equal(effectiveCount({photoCount:3,albumEpoch:2},{albumEpoch:2}),3);});
+test('RSVP checks caps and rejects invalid attendees',()=>{const f={adultSeats:2,childSeats:1};assert.deepEqual(validRsvp({status:'yes',adults:[' Ana Pérez '],children:['Nico']},f),{status:'yes',adults:['Ana Pérez'],children:['Nico']});assert.throws(()=>validRsvp({status:'yes',adults:['A','B','C'],children:[]},f));assert.throws(()=>validRsvp({status:'yes',adults:[],children:[]},f));assert.deepEqual(validRsvp({status:'no'},f),{status:'no',adults:[],children:[]});assert.throws(()=>seats(-1));assert.throws(()=>seats(1.2));});
+test('cross-site forms rejected, same-origin allowed',()=>{assert.throws(()=>checkOrigin({headers:{origin:'https://evil.invalid',host:'nico.vercel.app'}}));assert.doesNotThrow(()=>checkOrigin({headers:{origin:'https://nico.vercel.app',host:'nico.vercel.app'}}));assert.equal(same('a','b'),false);});

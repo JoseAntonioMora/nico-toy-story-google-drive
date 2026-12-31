@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, doc, onSnapshot } from 'firebase/firestore';
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -12,3 +12,8 @@ const config = {
 export const firebaseConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 const app = firebaseConfigured ? initializeApp(config) : null;
 export const db = app ? getFirestore(app) : null;
+
+export function listenAlbum(eventId,onData,onError) {
+  if(!firebaseConfigured) return null;
+  return onSnapshot(doc(db,'events',eventId),snap=>onData(snap.data()||{}),onError);
+}

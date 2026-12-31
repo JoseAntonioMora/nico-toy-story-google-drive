@@ -1,4 +1,4 @@
-import { getDriveAccessToken } from './_lib/drive.js';
+import { getDriveAccessToken } from '../lib/drive.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido.' });

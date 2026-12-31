@@ -1,22 +1,21 @@
-import { getAdminDb } from './_lib/admin.js';
-import { downloadDriveFile } from './_lib/drive.js';
-
-const EVENT_ID = 'nico-2-2027';
-export default async function handler(req, res) {
-  if (req.method !== 'GET') return res.status(405).end();
-  const photoId = String(req.query.id || '');
-  if (!/^[A-Za-z0-9_-]{10,100}$/.test(photoId)) return res.status(400).end('ID inválido.');
+import {getAdminDb} from '../lib/admin.js';
+import {downloadDriveFile} from '../lib/drive.js';
+import {eitherSession,eventRef,photosRef,errorResponse} from '../lib/portal.js';
+import {fail} from '../lib/security.js';
+export default async function handler(req,res) {
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  if(req.method!=='GET') return res.status(405).end();
   try {
-    const snap = await getAdminDb().doc(`events/${EVENT_ID}/photos/${photoId}`).get();
-    if (!snap.exists) return res.status(404).end('Fotografía no encontrada.');
-    const photo = snap.data();
-    const { buffer, contentType } = await downloadDriveFile(photo.driveFileId);
-    res.setHeader('Content-Type', photo.mimeType || contentType);
-    res.setHeader('Content-Length', String(buffer.length));
-    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+    const db=getAdminDb(); await eitherSession(req,db);
+    const id=String(req.query.id||'');
+    if(!/^[\w-]{10,100}$/.test(id)) throw fail(400,'ID inválido.');
+    const [state,snap]=await Promise.all([eventRef(db).get(),photosRef(db).doc(id).get()]);
+    if(state.data()?.resetting||!snap.exists||!snap.data().createdAt) throw fail(404,'Fotografía no disponible.');
+    const {buffer,contentType}=await downloadDriveFile(snap.data().driveFileId);
+    // Vercel response size limit; legacy files were limited to 3MB.
+    if(buffer.length>3.5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(contentType.split(';')[0])) throw fail(415,'Imagen no compatible.');
+    res.setHeader('Content-Type',contentType);
     return res.status(200).send(buffer);
-  } catch (error) {
-    console.error('photo:', error);
-    return res.status(502).end('No se pudo mostrar la fotografía.');
-  }
+  }catch(error){return errorResponse(res,error);}
 }
